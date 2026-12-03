@@ -76,8 +76,17 @@ object UpdateApi {
         onProgress: (Float) -> Unit
     ): File = withContext(Dispatchers.IO) {
         targetDir.mkdirs()
-        val apk = File(targetDir, "update-${manifest.versionName}.apk")
+        // 沿用发布时的文件名（如 BlueFatFish_20261203-122153.apk），便于对照下载到的是哪一次构建
+        val publishedName = manifest.apkUrl
+            .substringAfterLast('/')
+            .substringBefore('?')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifEmpty { "update-${manifest.versionName}.apk" }
+        val apk = File(targetDir, publishedName)
         if (apk.exists()) apk.delete()
+        // 清掉其它旧安装包，避免缓存堆积
+        targetDir.listFiles { f -> f.isFile && f.extension == "apk" && f.name != publishedName }
+            ?.forEach { runCatching { it.delete() } }
 
         val request = Request.Builder()
             .url(manifest.apkUrl)

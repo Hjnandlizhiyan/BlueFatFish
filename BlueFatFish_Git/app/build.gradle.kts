@@ -1,3 +1,6 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.Properties
 
 plugins {
@@ -15,6 +18,9 @@ val buildVersionCode = (versionProps.getProperty("versionCode") ?: "2").toInt()
 
 // 对外版本名（与 GitHub Release 的 tag 保持一致）；未配置时退回 1.0.<versionCode>
 val marketingVersion = versionProps.getProperty("versionName") ?: "1.0.$buildVersionCode"
+
+// 产物文件名带「日期-时间（精确到秒）」，便于确认下载到的是不是刚构建的那一版
+val buildStamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
 
 // ===== 签名信息（在项目根目录 keystore.properties 中填写）=====
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -80,7 +86,7 @@ android {
 tasks.register<Copy>("copyReleaseApk") {
     from(layout.buildDirectory.dir("outputs/apk/release"))
     include("*.apk")
-    rename { "BlueFatFish_$marketingVersion.apk" }
+    rename { "BlueFatFish_$buildStamp.apk" }
     into(layout.buildDirectory.dir("release-apk"))
 }
 

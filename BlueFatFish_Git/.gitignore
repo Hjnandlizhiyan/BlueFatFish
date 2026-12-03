@@ -1,29 +1,23 @@
-# Gradle / 构建产物
+*.iml
 .gradle/
 .kotlin/
 build/
-app/build/
 app/release/
-captures/
+/captures
 .externalNativeBuild
 .cxx
-
-# IDE
-.idea/
-*.iml
-
-# 本地 SDK 路径
 local.properties
-
-# 系统文件
+.idea/
 .DS_Store
+.codegraph/
+.codeartsdoer/
+.arts/
 
-# 签名密钥与敏感配置（绝不提交）
+# 签名密钥与敏感配置（绝不能提交）
 keystore.properties
 key/
 *.jks
 *.keystore
-
-# 本地验证产物
+# ������֤�������ͼ
 artifacts/
 verify-out/

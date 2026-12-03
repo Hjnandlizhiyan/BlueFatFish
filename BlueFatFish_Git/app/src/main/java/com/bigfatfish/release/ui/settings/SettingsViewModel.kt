@@ -206,7 +206,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         downloading = false,
                         progress = 1f,
                         installedApkPath = apk.absolutePath,
-                        message = "下载完成，可以安装"
+                        message = "已下载 ${apk.name}，可以安装"
                     )
                 }
             } catch (e: Exception) {
@@ -239,7 +239,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         downloading = false,
                         progress = 1f,
                         installedApkPath = apk.absolutePath,
-                        message = "下载完成，准备安装"
+                        message = "已下载 ${apk.name}，准备安装"
                     )
                 }
                 installUpdate()

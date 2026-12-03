@@ -298,8 +298,16 @@ fun SettingsScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    val remoteFileName = manifest.apkUrl.substringAfterLast('/').substringBefore('?')
                     Text(
-                        "更新包 ${com.bigfatfish.release.export.ExportStorage.sizeText(manifest.sizeBytes)} · 下载后校验 SHA-256 与签名",
+                        "$remoteFileName · ${com.bigfatfish.release.export.ExportStorage.sizeText(manifest.sizeBytes)}",
+                        fontSize = 11.sp,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "下载后校验 SHA-256 与签名",
                         fontSize = 11.sp,
                         color = colors.textHint
                     )
@@ -449,6 +457,11 @@ fun SettingsScreen(
                         if (manifest.notes.isNotEmpty()) {
                             Text(manifest.notes, fontSize = 12.sp, color = colors.textSecondary)
                         }
+                        Text(
+                            manifest.apkUrl.substringAfterLast('/').substringBefore('?'),
+                            fontSize = 11.sp,
+                            color = colors.textSecondary
+                        )
                         Text(
                             "更新包 ${com.bigfatfish.release.export.ExportStorage.sizeText(manifest.sizeBytes)}" +
                                 " · 下载后校验 SHA-256 与签名",

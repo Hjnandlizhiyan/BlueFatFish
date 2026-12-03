@@ -1,5 +1,7 @@
 package com.bigfatfish.release.ui.balance
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +76,7 @@ fun BalanceHistoryScreen(
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = ButtonDefaults.ContentPadding,
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("返回", fontSize = 14.sp) }
             Spacer(Modifier.weight(1f))
             Text("历史趋势", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -87,7 +89,7 @@ fun BalanceHistoryScreen(
                 ),
                 contentPadding = ButtonDefaults.ContentPadding,
                 shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("清除", fontSize = 14.sp) }
         }
 

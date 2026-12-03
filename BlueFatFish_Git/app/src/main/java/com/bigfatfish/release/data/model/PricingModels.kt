@@ -33,5 +33,7 @@ data class PricingModel(
 data class RemotePricing(
     val windows: List<PricingWindow>,
     val models: List<PricingModel>,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** 数据来源：html（内置脚本解析网页）/ fetch_api（官方 Fetch API）/ builtin（内置兜底） */
+    val source: String = "html"
 )

@@ -1,5 +1,7 @@
 package com.bigfatfish.release.ui.history
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,21 @@ fun ChatHistoryScreen(
     onBack: () -> Unit
 ) {
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
     val colors = LocalAppColors.current
+
+    // 标题或任意消息正文命中关键词即显示
+    val visibleSessions = remember(sessions, query) {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) {
+            sessions
+        } else {
+            sessions.filter { session ->
+                session.title.contains(keyword, ignoreCase = true) ||
+                    session.messages.any { it.plainText.contains(keyword, ignoreCase = true) }
+            }
+        }
+    }
 
     var renamingId by remember { mutableStateOf("") }
     var renameText by remember { mutableStateOf("") }
@@ -97,7 +113,7 @@ fun ChatHistoryScreen(
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = ButtonDefaults.ContentPadding,
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("返回", fontSize = 14.sp) }
             Spacer(Modifier.weight(1f))
             Text("历史对话", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -110,18 +126,32 @@ fun ChatHistoryScreen(
                 ),
                 contentPadding = ButtonDefaults.ContentPadding,
                 shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("新建对话", fontSize = 12.sp) }
         }
 
-        if (sessions.isEmpty()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { viewModel.updateQuery(it) },
+            placeholder = { Text("搜索对话标题或内容") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
+
+        if (visibleSessions.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("暂无历史对话", fontSize = 16.sp, color = colors.textSecondary)
+                Text(
+                    if (query.isBlank()) "暂无历史对话" else "没有匹配「$query」的对话",
+                    fontSize = 16.sp,
+                    color = colors.textSecondary
+                )
             }
         } else {
             LazyColumn(
@@ -131,7 +161,7 @@ fun ChatHistoryScreen(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(sessions, key = { it.id }) { s ->
+                items(visibleSessions, key = { it.id }) { s ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -165,7 +195,7 @@ fun ChatHistoryScreen(
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp)
+                            modifier = Modifier.heightIn(min = 28.dp)
                         ) { Text("打开", fontSize = 11.sp) }
                         Button(
                             onClick = { openRename(s) },
@@ -175,7 +205,7 @@ fun ChatHistoryScreen(
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp).padding(start = 6.dp)
+                            modifier = Modifier.heightIn(min = 28.dp).padding(start = 6.dp)
                         ) { Text("重命名", fontSize = 11.sp) }
                         Button(
                             onClick = { deleteTarget = s },
@@ -185,7 +215,7 @@ fun ChatHistoryScreen(
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.height(28.dp).padding(start = 6.dp)
+                            modifier = Modifier.heightIn(min = 28.dp).padding(start = 6.dp)
                         ) { Text("删除", fontSize = 11.sp) }
                     }
                 }

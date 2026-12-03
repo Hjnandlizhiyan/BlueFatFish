@@ -8,4 +8,5 @@ object Routes {
     const val BALANCE_HISTORY = "history"
     const val GROUP_BUY = "group_buy"
     const val PRICE = "price"
+    const val FILES = "files"
 }

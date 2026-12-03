@@ -18,6 +18,14 @@ class ChatHistoryViewModel(application: Application) : AndroidViewModel(applicat
     private val _sessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val sessions: StateFlow<List<ChatSession>> = _sessions.asStateFlow()
 
+    /** 搜索关键词（匹配标题与会话内消息正文） */
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    fun updateQuery(value: String) {
+        _query.value = value
+    }
+
     init {
         refresh()
     }

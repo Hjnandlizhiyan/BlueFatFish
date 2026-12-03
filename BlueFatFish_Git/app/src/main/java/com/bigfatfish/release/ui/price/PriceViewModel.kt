@@ -4,12 +4,17 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bigfatfish.release.data.ChineseHolidayCalendar
+import com.bigfatfish.release.data.local.KeyManager
 import com.bigfatfish.release.data.local.PricingStore
 import com.bigfatfish.release.data.local.SettingsStore
 import com.bigfatfish.release.data.model.PricingItem
 import com.bigfatfish.release.data.model.PricingModel
 import com.bigfatfish.release.data.model.PricingWindow
+import com.bigfatfish.release.data.model.RemotePricing
+import com.bigfatfish.release.data.remote.DeepSeekFetchApi
 import com.bigfatfish.release.data.remote.DeepSeekPricingApi
+import com.bigfatfish.release.data.remote.PricingMarkdownParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,8 +81,9 @@ object DeepSeekPricing {
         else -> 7
     }
 
-    /** 判断给定北京时间是否落在任一高峰窗口内（支持跨天窗口） */
+    /** 判断给定北京时间是否落在任一高峰窗口内（支持跨天窗口；法定节假日整体按空闲处理） */
     fun isPeak(calendar: Calendar, windows: List<PricingWindow>): Boolean {
+        if (ChineseHolidayCalendar.isHoliday(calendar)) return false
         val isoDay = isoDayOfWeek(calendar.get(Calendar.DAY_OF_WEEK))
         val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
         val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
@@ -99,6 +105,9 @@ object DeepSeekPricing {
     }
 }
 
+private const val SOURCE_HTML = "html"
+private const val SOURCE_FETCH_API = "fetch_api"
+
 data class PriceUiState(
     val beijingClock: String = "--:--:--",
     val phoneClock: String = "--:--:--",
@@ -115,7 +124,17 @@ data class PriceUiState(
     val dataSourceLabel: String = "内置数据",
     val updatedAtText: String = "",
     val isRefreshing: Boolean = false,
-    val notice: String = ""
+    val notice: String = "",
+    /** 价格数据来源：html（内置脚本，免费）/ fetch_api（官方 Fetch 接口，按次计费） */
+    val pricingSource: String = "html",
+    /** 是否已绑定 API Key（决定官方接口是否可用） */
+    val hasKey: Boolean = false,
+    /** 当前绑定的 Key 描述（备注 + 掩码），用于说明官方 Fetch 用哪个 Key 抓取 */
+    val keyLabel: String = "",
+    /** 当前北京时间是否法定节假日（节假日整体按空闲计费） */
+    val isHoliday: Boolean = false,
+    /** 内置节假日表的覆盖年份描述 */
+    val holidayCoverage: String = ChineseHolidayCalendar.coverageText()
 )
 
 class PriceViewModel(application: Application) : AndroidViewModel(application) {
@@ -146,51 +165,158 @@ class PriceViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun loadCacheThenRefresh() {
+        val settings = withContext(Dispatchers.IO) { SettingsStore.get(context) }
+        val source = if (settings.pricingSource == SOURCE_FETCH_API) SOURCE_FETCH_API else SOURCE_HTML
+        val keyLabel = withContext(Dispatchers.IO) { currentKeyLabel() }
+        _uiState.update { it.copy(pricingSource = source, hasKey = keyLabel.isNotEmpty(), keyLabel = keyLabel) }
+
         val cached = withContext(Dispatchers.IO) { PricingStore.load(context) }
         if (cached != null) {
             _uiState.update {
                 it.copy(
                     windows = cached.windows,
                     models = cached.models,
-                    dataSourceLabel = "官网数据（缓存）",
+                    dataSourceLabel = sourceLabel(cached.source, cached = true),
                     updatedAtText = updatedFormat.format(Date(cached.updatedAt))
                 )
             }
         }
+
         // 复用全局「联网说明」授权，避免未授权时静默联网
         val networkAllowed = withContext(Dispatchers.IO) {
             SettingsStore.hasShownNetworkNotice(context)
         }
-        if (networkAllowed) refreshFromOfficial()
+        if (!networkAllowed) return
+
+        // 付费来源不自动联网：避免未经用户确认就产生费用
+        if (source == SOURCE_FETCH_API) {
+            _uiState.update {
+                it.copy(notice = "当前使用官方 Fetch 接口，点「刷新」才会联网获取（按次计费，约 0.005 元/次）")
+            }
+            return
+        }
+        refreshViaHtml()
+        _uiState.update { it.copy(isRefreshing = false) }
     }
 
-    /** 手动 / 进入页面时联网获取官网最新规则；失败则保留当前数据并提示 */
+    /** 切换价格数据来源：html（免费脚本）/ fetch_api（官方接口，按次计费） */
+    fun setPricingSource(source: String) {
+        if (source == _uiState.value.pricingSource) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { SettingsStore.setPricingSource(context, source) }
+            _uiState.update {
+                it.copy(
+                    pricingSource = source,
+                    notice = if (source == SOURCE_FETCH_API) {
+                        "已切换到官方 Fetch 接口，点「刷新」才会联网（按次计费，约 0.005 元/次）"
+                    } else {
+                        "已切换到内置脚本（免费，直接抓取官网页面）"
+                    }
+                )
+            }
+        }
+    }
+
+    /** 刷新：按当前来源选择通道，付费通道失败时自动回退到免费脚本 */
     fun refreshFromOfficial() {
         if (_uiState.value.isRefreshing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, notice = "") }
-            try {
-                val pricing = DeepSeekPricingApi.fetch()
-                PricingStore.save(context, pricing)
-                _uiState.update {
-                    it.copy(
-                        windows = pricing.windows,
-                        models = pricing.models,
-                        dataSourceLabel = "官网数据",
-                        updatedAtText = updatedFormat.format(Date(pricing.updatedAt)),
-                        isRefreshing = false,
-                        notice = ""
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isRefreshing = false,
-                        notice = (e.message ?: "官网获取失败") + "，当前显示内置参考数据"
-                    )
-                }
+            val useApi = _uiState.value.pricingSource == SOURCE_FETCH_API
+            if (!useApi) {
+                refreshViaHtml()
+                _uiState.update { it.copy(isRefreshing = false) }
+                return@launch
             }
+            val apiOk = refreshViaFetchApi()
+            if (!apiOk) {
+                val apiNotice = _uiState.value.notice.ifEmpty { "官方接口不可用" }
+                val fallbackOk = refreshViaHtml()
+                _uiState.update {
+                    it.copy(
+                        isRefreshing = false,
+                        notice = if (fallbackOk) "$apiNotice，已回退到内置脚本" else apiNotice
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { it.copy(isRefreshing = false) }
         }
+    }
+
+    private suspend fun refreshViaHtml(): Boolean {
+        return try {
+            val pricing = DeepSeekPricingApi.fetch()
+            PricingStore.save(context, pricing)
+            applyPricing(pricing, sourceLabel(pricing.source, cached = false))
+            true
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    isRefreshing = false,
+                    notice = (e.message ?: "官网获取失败") + "，当前显示内置参考数据"
+                )
+            }
+            false
+        }
+    }
+
+    private suspend fun refreshViaFetchApi(): Boolean {
+        val key = withContext(Dispatchers.IO) { KeyManager.getCurrentKey(context) }
+        if (key.isEmpty()) {
+            _uiState.update { it.copy(notice = "未绑定 API Key，无法使用官方 Fetch 接口") }
+            return false
+        }
+        // 刷新时同步一次 Key 描述，避免切换过 Key 后提示过期
+        val label = withContext(Dispatchers.IO) { currentKeyLabel() }
+        _uiState.update { it.copy(keyLabel = label, hasKey = label.isNotEmpty()) }
+        return try {
+            val page = DeepSeekFetchApi.fetch(key, DeepSeekPricingApi.PRICING_URL)
+            val parsed = PricingMarkdownParser.parse(page.content)
+                ?: throw Exception("官方页面解析失败")
+            PricingStore.save(context, parsed)
+            applyPricing(parsed, sourceLabel(parsed.source, cached = false))
+            true
+        } catch (e: Exception) {
+            _uiState.update { it.copy(notice = e.message ?: "官方接口获取失败") }
+            false
+        }
+    }
+
+    private fun applyPricing(pricing: RemotePricing, label: String) {
+        _uiState.update {
+            it.copy(
+                windows = pricing.windows,
+                models = pricing.models,
+                dataSourceLabel = label,
+                updatedAtText = updatedFormat.format(Date(pricing.updatedAt)),
+                isRefreshing = false,
+                notice = ""
+            )
+        }
+    }
+
+    /** 「备注 · 掩码」形式的 Key 描述，未绑定时返回空串 */
+    private suspend fun currentKeyLabel(): String {
+        val id = KeyManager.getCurrentKeyId(context)
+        if (id.isEmpty()) return ""
+        val key = KeyManager.getKey(context, id)
+        if (key.isEmpty()) return ""
+        val masked = if (key.length <= 10) {
+            key.take(3) + "****"
+        } else {
+            key.take(5) + "****" + key.takeLast(4)
+        }
+        val note = KeyManager.findMeta(context, id)?.note?.takeIf { it.isNotBlank() }
+        return if (note != null) "$note · $masked" else masked
+    }
+
+    private fun sourceLabel(source: String, cached: Boolean): String {        val base = when (source) {
+            SOURCE_FETCH_API -> "官方数据（Fetch API）"
+            SOURCE_HTML -> "官方数据（内置脚本）"
+            else -> "内置数据"
+        }
+        return if (cached) "$base · 缓存" else base
     }
 
     private fun refreshTimePart(state: PriceUiState): PriceUiState {
@@ -198,6 +324,7 @@ class PriceViewModel(application: Application) : AndroidViewModel(application) {
         val nowMs = now.time
         val beijingCalendar = Calendar.getInstance(beijingZone).apply { time = now }
         val isPeak = DeepSeekPricing.isPeak(beijingCalendar, state.windows)
+        val isHoliday = ChineseHolidayCalendar.isHoliday(beijingCalendar)
 
         var prevSwitchMs = 0L
         var nextSwitchMs = 0L
@@ -220,8 +347,13 @@ class PriceViewModel(application: Application) : AndroidViewModel(application) {
             phoneZoneName = TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT),
             beijingDate = beijingDateFormat.format(now),
             isPeak = isPeak,
+            isHoliday = isHoliday,
             statusTitle = if (isPeak) "高峰时段" else "空闲时段",
-            statusSubtitle = if (isPeak) "高峰计费 · 标准价格" else "空闲计费 · 价格减半",
+            statusSubtitle = when {
+                isPeak -> "高峰计费 · 标准价格"
+                isHoliday -> "法定节假日 · 空闲计费"
+                else -> "空闲计费 · 价格减半"
+            },
             countdownText = formatDuration(remainingSeconds),
             nextPeriodName = if (isPeak) "空闲时段" else "高峰时段",
             segmentProgress = progress

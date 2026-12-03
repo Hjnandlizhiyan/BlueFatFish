@@ -1,11 +1,14 @@
 package com.bigfatfish.release.ui.home
 
+import androidx.compose.foundation.layout.heightIn
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +64,8 @@ import com.bigfatfish.release.ui.theme.PlushRed
 import com.bigfatfish.release.ui.theme.SuccessGreen
 import com.bigfatfish.release.ui.theme.TealBtn
 import com.bigfatfish.release.ui.theme.UserBubbleBlue
+import com.bigfatfish.release.update.UpdateManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 
 @Composable
@@ -70,6 +75,7 @@ fun DashboardScreen(
 ) {
     val chatViewModel: ChatViewModel = viewModel()
     val state by dashboardViewModel.uiState.collectAsStateWithLifecycle()
+    val pendingUpdate by UpdateManager.available.collectAsStateWithLifecycle()
     val colors = LocalAppColors.current
     val context = LocalContext.current
 
@@ -93,6 +99,28 @@ fun DashboardScreen(
         ) {
             TabItem("余额查询", 0, state.currentIndex) { dashboardViewModel.setCurrentIndex(0) }
             TabItem("AI 聊天", 1, state.currentIndex) { dashboardViewModel.setCurrentIndex(1) }
+        }
+
+        // 有新版本时在首页顶部提示，点击进入设置页的更新卡片
+        pendingUpdate?.let { manifest ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.balancePrimary.copy(alpha = 0.12f))
+                    .clickable { onNavigate("settings") }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "发现新版本 ${manifest.versionName}",
+                    fontSize = 13.sp,
+                    color = colors.balancePrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("去更新 ›", fontSize = 13.sp, color = colors.balancePrimary)
+            }
         }
 
         when (state.currentIndex) {
@@ -213,7 +241,7 @@ private fun BalanceTab(
                         ),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
+                        modifier = Modifier.heightIn(min = 28.dp)
                     ) {
                         Text(if (state.showPlainKey) "隐藏" else "显示", fontSize = 12.sp)
                     }
@@ -225,7 +253,7 @@ private fun BalanceTab(
                         ),
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
+                        modifier = Modifier.heightIn(min = 28.dp)
                     ) {
                         Text("复制", fontSize = 12.sp)
                     }
@@ -271,6 +299,41 @@ private fun BalanceTab(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.weight(1f)
                 ) { Text("Key 列表") }
+            }
+
+            // 多个 Key 时提供一键切换，省得进列表页
+            if (state.keys.size > 1) {
+                Text(
+                    text = "快速切换",
+                    fontSize = 11.sp,
+                    color = colors.textHint,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.keys.forEach { meta ->
+                        val isCurrent = state.currentNote.isNotEmpty() &&
+                            meta.note == state.currentNote
+                        Text(
+                            text = meta.note.ifEmpty { meta.masked },
+                            fontSize = 12.sp,
+                            color = if (isCurrent) Color.White else colors.textPrimary,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (isCurrent) colors.balancePrimary
+                                    else colors.cardBackground
+                                )
+                                .clickable { viewModel.switchKey(meta.id) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
 
             Row(
@@ -418,7 +481,7 @@ private fun BalanceTab(
                             contentColor = colors.errorBtnText
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
+                        modifier = Modifier.heightIn(min = 28.dp)
                     ) { Text("清空", fontSize = 12.sp) }
                 }
                 Text(state.errorDetail, fontSize = 12.sp, color = colors.errorText, textAlign = TextAlign.Start)

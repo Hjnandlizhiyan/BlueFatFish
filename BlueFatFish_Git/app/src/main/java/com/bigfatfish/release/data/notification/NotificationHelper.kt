@@ -1,6 +1,7 @@
 package com.bigfatfish.release.data.notification
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -42,6 +43,7 @@ object NotificationHelper {
     }
 
     /** 发布低余额通知，返回是否成功 */
+    @SuppressLint("MissingPermission") // 上面已通过 ensureEnabled() 校验通知权限
     fun publishLowBalance(context: Context, currentBalance: String, threshold: String): Boolean {
         return try {
             if (!ensureEnabled(context)) {

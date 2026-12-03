@@ -13,11 +13,18 @@ val versionProps = Properties().apply {
 }
 val buildVersionCode = (versionProps.getProperty("versionCode") ?: "2").toInt()
 
+// 对外版本名（与 GitHub Release 的 tag 保持一致）；未配置时退回 1.0.<versionCode>
+val marketingVersion = versionProps.getProperty("versionName") ?: "1.0.$buildVersionCode"
+
 // ===== 签名信息（在项目根目录 keystore.properties 中填写）=====
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
+/** 本地有完整签名配置时才创建 release 签名，否则用 debug 签名构建（开源仓库没有 keystore.properties） */
+val keystorePropsHasRelease = keystorePropsFile.exists() &&
+    !keystoreProps.getProperty("storeFile").orEmpty().isNullOrBlank() &&
+    !keystoreProps.getProperty("keyAlias").orEmpty().isNullOrBlank()
 
 android {
     namespace = "com.bigfatfish.release"
@@ -25,12 +32,15 @@ android {
         version = release(37)
     }
 
+    // keystore.properties 只在本地存在；开源仓库里没有它，此时回退到 debug 签名，保证能构建
     signingConfigs {
-        create("release") {
-            storeFile = file(keystoreProps.getProperty("storeFile") ?: "")
-            storePassword = keystoreProps.getProperty("storePassword")
-            keyAlias = keystoreProps.getProperty("keyAlias")
-            keyPassword = keystoreProps.getProperty("keyPassword")
+        if (keystorePropsHasRelease) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
         }
     }
 
@@ -39,14 +49,18 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = buildVersionCode
-        versionName = "1.0.$buildVersionCode"
+        versionName = marketingVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (keystorePropsHasRelease) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             optimization {
                 enable = true
 
@@ -66,7 +80,7 @@ android {
 tasks.register<Copy>("copyReleaseApk") {
     from(layout.buildDirectory.dir("outputs/apk/release"))
     include("*.apk")
-    rename { "BlueFatFish_1.0.$buildVersionCode.apk" }
+    rename { "BlueFatFish_$marketingVersion.apk" }
     into(layout.buildDirectory.dir("release-apk"))
 }
 

@@ -1,5 +1,7 @@
 package com.bigfatfish.release.ui.keylist
 
+import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +73,7 @@ fun KeyListScreen(
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = ButtonDefaults.ContentPadding,
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("返回", fontSize = 14.sp) }
             Spacer(Modifier.weight(1f))
             Text("Key 列表", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)

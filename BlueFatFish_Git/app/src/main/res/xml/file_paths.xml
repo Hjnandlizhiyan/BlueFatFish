@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 回答导出的临时文件，通过 FileProvider 分享给其它应用 -->
+    <cache-path name="exports" path="exports/" />
+    <!-- 自更新下载的安装包，通过 FileProvider 交给系统安装器 -->
+    <files-path name="updates" path="updates/" />
+</paths>

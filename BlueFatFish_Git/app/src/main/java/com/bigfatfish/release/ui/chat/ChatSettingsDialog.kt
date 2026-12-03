@@ -1,8 +1,13 @@
 package com.bigfatfish.release.ui.chat
 
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -110,6 +117,53 @@ fun ChatSettingsDialog(
                     }
                 }
 
+                // 文档解析方式
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("文档解析方式", fontSize = 14.sp, color = colors.textPrimary)
+                    ModelButton(
+                        label = "只提取文字（text_recognition）",
+                        selected = state.documentPurpose != "rich_layout_recognition",
+                        colors = colors
+                    ) { chatViewModel.setDocumentPurpose("text_recognition") }
+                    ModelButton(
+                        label = "保留图表（rich_layout_recognition）",
+                        selected = state.documentPurpose == "rich_layout_recognition",
+                        colors = colors
+                    ) { chatViewModel.setDocumentPurpose("rich_layout_recognition") }
+                    Text(
+                        "保留图表会把文档中的图裁出来一并交给模型，token 消耗更高。",
+                        fontSize = 11.sp,
+                        color = colors.textHint
+                    )
+                }
+
+                // 字体大小
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text("回答字体大小", fontSize = 14.sp, color = colors.textPrimary)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            fontScaleLabel(state.fontScale),
+                            fontSize = 14.sp,
+                            color = colors.balancePrimary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FontOption("小", 0.9f, state.fontScale, colors) { chatViewModel.setFontScale(it) }
+                        FontOption("标准", 1.0f, state.fontScale, colors) { chatViewModel.setFontScale(it) }
+                        FontOption("大", 1.15f, state.fontScale, colors) { chatViewModel.setFontScale(it) }
+                        FontOption("特大", 1.3f, state.fontScale, colors) { chatViewModel.setFontScale(it) }
+                    }
+                    Text(
+                        "回答正文预览",
+                        fontSize = (14 * state.fontScale).sp,
+                        color = colors.textPrimary
+                    )
+                }
+
                 // 深度思考默认开启
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -137,6 +191,36 @@ fun ChatSettingsDialog(
 }
 
 @Composable
+private fun RowScope.FontOption(
+    label: String,
+    value: Float,
+    selected: Float,
+    colors: com.bigfatfish.release.ui.theme.AppColors,
+    onSelect: (Float) -> Unit
+) {
+    val isSelected = kotlin.math.abs(selected - value) < 0.01f
+    Text(
+        text = label,
+        fontSize = 13.sp,
+        color = if (isSelected) Color.White else colors.textSecondary,
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) colors.balancePrimary else colors.cardBackground)
+            .clickable { onSelect(value) }
+            .padding(vertical = 8.dp),
+        textAlign = TextAlign.Center
+    )
+}
+
+private fun fontScaleLabel(scale: Float): String = when {
+    scale < 0.95f -> "小"
+    scale < 1.1f -> "标准"
+    scale < 1.25f -> "大"
+    else -> "特大"
+}
+
+@Composable
 private fun ModelButton(
     label: String,
     selected: Boolean,
@@ -151,7 +235,7 @@ private fun ModelButton(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp),
+            .heightIn(min = 34.dp),
         shape = RoundedCornerShape(8.dp)
     ) {
         Text(label, fontSize = 13.sp)

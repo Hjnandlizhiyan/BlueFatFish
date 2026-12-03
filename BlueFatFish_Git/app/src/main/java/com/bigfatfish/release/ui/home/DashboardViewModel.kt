@@ -15,6 +15,7 @@ import com.bigfatfish.release.data.model.AppSettings
 import com.bigfatfish.release.data.model.BalanceInfo
 import com.bigfatfish.release.data.model.BalanceSnapshot
 import com.bigfatfish.release.data.model.CheckInState
+import com.bigfatfish.release.data.model.KeyMeta
 import com.bigfatfish.release.data.notification.NotificationHelper
 import com.bigfatfish.release.data.remote.DeepSeekApi
 import com.bigfatfish.release.ui.theme.ThemeManager
@@ -46,7 +47,9 @@ data class DashboardUiState(
     val iconIndex: Int = 0,
     val currentIndex: Int = 0,
     val showNetworkNotice: Boolean = false,
-    val checkIn: CheckInState = CheckInState()
+    val checkIn: CheckInState = CheckInState(),
+    /** 已绑定的 Key 列表，用于首页快速切换 */
+    val keys: List<KeyMeta> = emptyList()
 )
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,6 +72,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val checkIn = withContext(Dispatchers.IO) { CheckInStore.get(context) }
         _uiState.update { it.copy(settings = settings, showPlainKey = !settings.maskKey, checkIn = checkIn) }
         reloadCurrentKey()
+        refreshKeyList()
         val noticeShown = withContext(Dispatchers.IO) {
             SettingsStore.hasShownNetworkNotice(context)
         }
@@ -89,6 +93,25 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             ThemeManager.skin.value = settings.skin
             _uiState.update { it.copy(settings = settings, showPlainKey = !settings.maskKey) }
             reloadCurrentKey()
+            refreshKeyList()
+        }
+    }
+
+    /** 刷新 Key 列表，供首页「快速切换」使用 */
+    private suspend fun refreshKeyList() {
+        val keys = withContext(Dispatchers.IO) { KeyManager.listKeys(context) }
+        _uiState.update { it.copy(keys = keys) }
+    }
+
+    /** 首页直接切换当前 Key */
+    fun switchKey(id: String) {
+        val state = _uiState.value
+        if (state.keys.none { it.id == id }) return
+        viewModelScope.launch {
+            KeyManager.setCurrentKeyId(context, id)
+            reloadCurrentKey()
+            val note = _uiState.value.currentNote
+            toast(if (note.isEmpty()) "已切换 Key" else "已切换至 $note")
         }
     }
 
@@ -143,6 +166,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(apiKeyInput = "", noteInput = "") }
                 toast("API Key 已保存")
                 reloadCurrentKey()
+                refreshKeyList()
             } catch (e: Exception) {
                 toast("保存失败")
             }

@@ -17,7 +17,10 @@ object ChatSettingsStore {
         historyCount = 0,
         timeoutSeconds = 60,
         defaultModel = "deepseek-flash",
-        deepThinkDefault = false
+        deepThinkDefault = false,
+        webSearchDefault = false,
+        documentPurpose = "text_recognition",
+        fontScale = 1.0f
     )
 
     suspend fun get(context: Context): ChatSettings {
@@ -38,7 +41,13 @@ object ChatSettingsStore {
                     historyCount = s.historyCount,
                     timeoutSeconds = s.timeoutSeconds,
                     defaultModel = migratedModel,
-                    deepThinkDefault = s.deepThinkDefault || s.defaultModel == "deepseek-reasoner"
+                    deepThinkDefault = s.deepThinkDefault || s.defaultModel == "deepseek-reasoner",
+                    webSearchDefault = s.webSearchDefault,
+                    documentPurpose = when (s.documentPurpose) {
+                        "rich_layout_recognition" -> "rich_layout_recognition"
+                        else -> "text_recognition"
+                    },
+                    fontScale = if (s.fontScale in 0.8f..1.5f) s.fontScale else 1.0f
                 )
             }
         } catch (e: Exception) {

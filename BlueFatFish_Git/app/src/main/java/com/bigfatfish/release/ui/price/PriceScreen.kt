@@ -1,14 +1,18 @@
 package com.bigfatfish.release.ui.price
 
+import androidx.compose.foundation.layout.heightIn
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,7 +77,7 @@ fun PriceScreen(priceViewModel: PriceViewModel, onBack: () -> Unit) {
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = ButtonDefaults.ContentPadding,
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("返回", fontSize = 14.sp) }
             Spacer(Modifier.weight(1f))
             Text("价格一览", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -89,6 +93,7 @@ fun PriceScreen(priceViewModel: PriceViewModel, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            SourceCard(state, priceViewModel::setPricingSource)
             StatusCard(state, statusColor)
             RuleCard(state)
             PriceTableCard(state)
@@ -118,7 +123,7 @@ fun PriceScreen(priceViewModel: PriceViewModel, onBack: () -> Unit) {
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                ) { Text(if (state.isRefreshing) "获取中…" else "获取官网数据", fontSize = 14.sp) }
+                ) { Text(if (state.isRefreshing) "获取中…" else if (state.pricingSource == "fetch_api") "获取数据（计费）" else "获取官网数据", fontSize = 14.sp) }
                 Button(
                     onClick = { openUrl(context, DeepSeekPricing.OFFICIAL_PRICING_URL) },
                     colors = ButtonDefaults.buttonColors(
@@ -225,13 +230,18 @@ private fun RuleCard(state: PriceUiState) {
         )
         RuleRow(
             "空闲时段",
-            "其余时间（含午休、夜间与周末全天）",
-            !state.isPeak,
+            "其余时间（含午休、夜间、周末与法定节假日）",
+            state.isHoliday || !state.isPeak,
             SuccessGreen
         )
         Text(
             "空闲时段价格为高峰时段价格的一半。",
             fontSize = 12.sp,
+            color = colors.textHint
+        )
+        Text(
+            "已内置 ${state.holidayCoverage} 法定节假日表（按国务院办公厅放假安排），新年度需随版本更新。",
+            fontSize = 11.sp,
             color = colors.textHint
         )
     }
@@ -404,4 +414,81 @@ private fun openUrl(context: Context, url: String) {
     } catch (e: Exception) {
         Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
     }
+}
+
+/**
+ * 数据来源选择：内置脚本（免费）或官方 Fetch 接口（按次计费）。
+ * 价格属于敏感成本，默认走免费脚本，付费通道由用户显式开启。
+ */
+@Composable
+private fun SourceCard(state: PriceUiState, onSelect: (String) -> Unit) {
+    val colors = LocalAppColors.current
+    Column(
+        modifier = Modifier
+            .width(360.dp)
+            .shadow(8.dp, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.cardBackground)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("数据来源", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SourceOption("内置脚本（免费）", "html", state.pricingSource, colors, onSelect)
+            SourceOption("官方 Fetch（计费）", "fetch_api", state.pricingSource, colors, onSelect)
+        }
+        Text(
+            text = if (state.pricingSource == "fetch_api") {
+                "通过官方 Fetch 接口取回 Markdown 再解析，每个成功请求约 0.005 元（5 元/1000 次），失败不计费。"
+            } else {
+                "直接抓取官网页面并用脚本解析，免费；官网改版时可能解析失败，此时回退内置参考数据。"
+            },
+            fontSize = 11.sp,
+            color = colors.textHint
+        )
+        if (state.pricingSource == "fetch_api") {
+            Text(
+                text = if (state.hasKey) {
+                    "抓取凭证：当前绑定 Key（${state.keyLabel}）"
+                } else {
+                    "抓取凭证：未绑定 API Key"
+                },
+                fontSize = 11.sp,
+                color = if (state.hasKey) colors.textHint else colors.errorTitle
+            )
+        }
+        if (state.pricingSource == "fetch_api" && !state.hasKey) {
+            Text(
+                text = "未绑定 API Key，官方接口不可用，刷新时会回退内置脚本",
+                fontSize = 11.sp,
+                color = colors.errorTitle
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SourceOption(
+    label: String,
+    value: String,
+    selected: String,
+    colors: com.bigfatfish.release.ui.theme.AppColors,
+    onSelect: (String) -> Unit
+) {
+    val isSelected = selected == value
+    Text(
+        text = label,
+        fontSize = 13.sp,
+        color = if (isSelected) Color.White else colors.textSecondary,
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) colors.balancePrimary else colors.pageBackground)
+            .clickable { onSelect(value) }
+            .padding(vertical = 8.dp),
+        textAlign = TextAlign.Center
+    )
 }

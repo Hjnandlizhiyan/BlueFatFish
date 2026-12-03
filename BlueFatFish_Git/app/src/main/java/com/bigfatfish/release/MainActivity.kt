@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bigfatfish.release.navigation.AppNavHost
 import com.bigfatfish.release.ui.theme.BigFatFishTheme
 import com.bigfatfish.release.ui.theme.ThemeManager
+import com.bigfatfish.release.update.UpdateManager
 
 class MainActivity : ComponentActivity() {
 
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
         }
         // 延迟到首帧渲染完成后请求通知权限，避免启动期系统权限弹窗导致黑屏
         window.decorView.post { requestNotificationPermissionIfNeeded() }
+        // 静默检查更新（6 小时节流，失败不影响使用）
+        UpdateManager.checkInBackground(this)
     }
 
     private fun requestNotificationPermissionIfNeeded() {

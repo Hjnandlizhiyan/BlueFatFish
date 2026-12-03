@@ -7,6 +7,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.bigfatfish.release.ui.balance.BalanceHistoryScreen
 import com.bigfatfish.release.ui.balance.BalanceHistoryViewModel
+import com.bigfatfish.release.ui.files.FileManagerScreen
+import com.bigfatfish.release.ui.files.FileManagerViewModel
 import com.bigfatfish.release.ui.groupbuy.GroupBuyScreen
 import com.bigfatfish.release.ui.history.ChatHistoryScreen
 import com.bigfatfish.release.ui.history.ChatHistoryViewModel
@@ -40,7 +42,11 @@ fun AppNavHost() {
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel()
-            SettingsScreen(vm, onBack = { navController.popBackStack() })
+            SettingsScreen(
+                viewModel = vm,
+                onBack = { navController.popBackStack() },
+                onOpenFiles = { navController.navigate(Routes.FILES) }
+            )
         }
         composable(Routes.BALANCE_HISTORY) {
             val vm: BalanceHistoryViewModel = viewModel()
@@ -52,6 +58,10 @@ fun AppNavHost() {
         composable(Routes.PRICE) {
             val vm: PriceViewModel = viewModel()
             PriceScreen(vm, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.FILES) {
+            val vm: FileManagerViewModel = viewModel()
+            FileManagerScreen(vm, onBack = { navController.popBackStack() })
         }
     }
 }

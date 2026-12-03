@@ -1,5 +1,7 @@
 package com.bigfatfish.release.ui.groupbuy
 
+import androidx.compose.foundation.layout.heightIn
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -72,7 +74,7 @@ fun GroupBuyScreen(onBack: () -> Unit) {
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = ButtonDefaults.ContentPadding,
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.heightIn(min = 32.dp)
             ) { Text("返回", fontSize = 14.sp) }
             Spacer(Modifier.weight(1f))
             Text("玩偶参团", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)

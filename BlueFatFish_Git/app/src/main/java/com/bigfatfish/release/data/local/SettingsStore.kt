@@ -30,7 +30,8 @@ object SettingsStore {
                     maskKey = s.maskKey,
                     showIcon = s.showIcon,
                     showGroupBuy = s.showGroupBuy,
-                    skin = if (s.skin == "default" || s.skin == "fishBlue") s.skin else d.skin
+                    skin = if (s.skin == "default" || s.skin == "fishBlue") s.skin else d.skin,
+                    pricingSource = if (s.pricingSource == "fetch_api") "fetch_api" else "html"
                 )
             }
         } catch (e: Exception) {
@@ -40,6 +41,13 @@ object SettingsStore {
 
     suspend fun save(context: Context, settings: AppSettings) {
         context.settingsDataStore.edit { it[KEY_SETTINGS] = AppJson.encodeToString(settings) }
+    }
+
+    /** 只更新价格数据来源，其余设置保持不变 */
+    suspend fun setPricingSource(context: Context, source: String) {
+        val current = get(context)
+        val normalized = if (source == "fetch_api") "fetch_api" else "html"
+        save(context, current.copy(pricingSource = normalized))
     }
 
     suspend fun hasShownNetworkNotice(context: Context): Boolean {
